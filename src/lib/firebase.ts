@@ -153,6 +153,8 @@ export function normalizeMeetingDocument(docId: string, raw: any): CompletedMeet
     status: 'encerrada',
     encerrada_em: encerradaEm,
     iniciada_em: iniciadaEm,
+    horario_inicio: raw.horario_inicio || undefined,
+    horario_termino: raw.horario_termino || undefined,
     data_formatada: dataFormatada || dataCurta || 'Reunião Concluída',
     semana_apostila: raw.semana_apostila || dataFormatada || 'Programação da Semana',
     data_reuniao_curta: dataCurta || '',

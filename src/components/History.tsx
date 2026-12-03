@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CompletedMeeting, Brother } from '../types';
 import { formatTime, getBalanceColorClass, formatBalanceDisplay, cn } from '../lib/utils';
-import { exportMeetingToPdf } from '../lib/pdfExporter';
+import { exportMeetingToPdf, getMeetingStartEndTimes } from '../lib/pdfExporter';
 import { 
   CheckCircle2, 
   User, 
@@ -9,7 +9,8 @@ import {
   Check, 
   ArrowLeft, 
   FileDown,
-  FileText
+  FileText,
+  Clock
 } from 'lucide-react';
 
 interface HistoryProps {
@@ -60,6 +61,7 @@ export function History({
   };
 
   const partsOnTime = activeMeeting.partes.filter(isPartOnTime).length;
+  const { startTime: meetingStartTime, endTime: meetingEndTime } = getMeetingStartEndTimes(activeMeeting);
 
   const balanceColors = getBalanceColorClass(activeMeeting.saldo_final_segundos);
 
@@ -118,6 +120,7 @@ export function History({
     const lines = [
       `📋 *RESUMO DA REUNIÃO*`,
       `📅 *Data:* ${activeMeeting.data_formatada}`,
+      `🕒 *Horário:* Início ${meetingStartTime} • Término ${meetingEndTime}`,
       `🏛️ *Congregação:* ${activeMeeting.congregacao}`,
       `👤 *Presidente:* ${activeMeeting.presidente}`,
       ...(activeMeeting.salvo_por_email || activeMeeting.user_email ? [`📧 *Registrado por:* ${activeMeeting.salvo_por_email || activeMeeting.user_email}`] : []),
@@ -182,6 +185,10 @@ export function History({
             </h1>
             <p className="text-sm text-emerald-100 flex items-center gap-2 flex-wrap">
               <span>{activeMeeting.data_formatada} • {activeMeeting.congregacao}</span>
+              <span className="inline-flex items-center gap-1 text-emerald-100 text-xs bg-emerald-900/40 px-2 py-0.5 rounded-md border border-emerald-400/20 font-mono">
+                <Clock className="w-3 h-3" />
+                Início: {meetingStartTime} • Término: {meetingEndTime}
+              </span>
               {(activeMeeting.salvo_por_email || activeMeeting.user_email) && (
                 <span className="inline-flex items-center gap-1 text-emerald-100/90 text-xs bg-emerald-900/40 px-2 py-0.5 rounded-md border border-emerald-400/20">
                   <User className="w-3 h-3" />

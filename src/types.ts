@@ -66,6 +66,8 @@ export interface CompletedMeeting {
   status: 'encerrada';
   encerrada_em: string;
   iniciada_em: string;
+  horario_inicio?: string; // Horário do clique do temporizador inicial (HH:mm)
+  horario_termino?: string; // Horário do clique do temporizador final (HH:mm)
   data_formatada: string;
   semana_apostila?: string;
   data_reuniao_curta?: string;
@@ -86,6 +88,8 @@ export interface CompletedMeeting {
 export interface ActiveMeetingSession {
   status: 'running';
   iniciada_em: string;
+  primeiro_clique_em?: string;
+  ultimo_clique_em?: string;
   presidente: string;
   tipo_semana: WeekType;
   congregacao: string;
@@ -108,6 +112,7 @@ export interface MeetingState {
   isCounselPhase: boolean;
   timeBalance: number; // in seconds
   startTime?: Date;
+  endTime?: Date;
   totalElapsedSeconds: number;
   currentMeeting?: CompletedMeeting;
   history: PartRecord[];

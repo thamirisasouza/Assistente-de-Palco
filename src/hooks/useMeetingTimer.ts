@@ -665,6 +665,8 @@ export function useMeetingTimer() {
     const session: ActiveMeetingSession = {
       status: 'running',
       iniciada_em: state.startTime ? state.startTime.toISOString() : new Date().toISOString(),
+      primeiro_clique_em: state.startTime ? state.startTime.toISOString() : undefined,
+      ultimo_clique_em: state.endTime ? state.endTime.toISOString() : undefined,
       presidente: settings.presidentName,
       tipo_semana: settings.weekType,
       congregacao: settings.name,
@@ -697,7 +699,8 @@ export function useMeetingTimer() {
       currentPartIndex: session.currentPartIndex,
       isCounselPhase: session.isCounselPhase,
       timeBalance: session.timeBalance,
-      startTime: new Date(session.iniciada_em),
+      startTime: session.primeiro_clique_em ? new Date(session.primeiro_clique_em) : (session.records?.length ? new Date(session.iniciada_em) : undefined),
+      endTime: session.ultimo_clique_em ? new Date(session.ultimo_clique_em) : undefined,
       totalElapsedSeconds: session.totalElapsedSeconds,
       history: session.records
     });
@@ -1106,7 +1109,8 @@ export function useMeetingTimer() {
     setState(prev => ({
       ...prev,
       status: 'running',
-      startTime: new Date(),
+      startTime: undefined, // Será definido exatamente no clique do temporizador inicial
+      endTime: undefined,   // Será definido exatamente no clique do temporizador final
       currentPartIndex: 0,
       isCounselPhase: false,
       timeBalance: 0,
@@ -1143,7 +1147,16 @@ export function useMeetingTimer() {
   }, [isTimerRunning]);
 
   const toggleTimer = () => {
-    setIsTimerRunning(prev => !prev);
+    const clickTime = new Date();
+    setIsTimerRunning(prevRunning => {
+      const nextRunning = !prevRunning;
+      setState(prev => ({
+        ...prev,
+        startTime: prev.startTime || (nextRunning ? clickTime : undefined),
+        endTime: !nextRunning ? clickTime : prev.endTime
+      }));
+      return nextRunning;
+    });
   };
 
   const adjustTimer = (secondsDelta: number) => {
@@ -1165,13 +1178,18 @@ export function useMeetingTimer() {
   };
 
   const nextPhase = () => {
+    const clickTime = new Date();
     setIsTimerRunning(false);
     
     setState(prev => {
       const currentPart = prev.parts[prev.currentPartIndex];
-      const newState = { ...prev, history: [...prev.history] };
-      
       const actualTimeSpent = Math.max(0, targetDurationSeconds - currentTimerSeconds);
+      const newState: MeetingState = {
+        ...prev,
+        history: [...prev.history],
+        startTime: prev.startTime || new Date(clickTime.getTime() - actualTimeSpent * 1000),
+        endTime: clickTime
+      };
       
       if (prev.isCounselPhase) {
         newState.isCounselPhase = false;
@@ -1235,9 +1253,10 @@ export function useMeetingTimer() {
   };
 
   const skipCounsel = () => {
+    const clickTime = new Date();
     setIsTimerRunning(false);
     setState(prev => {
-      const newState = { ...prev };
+      const newState: MeetingState = { ...prev, endTime: clickTime };
       newState.isCounselPhase = false;
       newState.currentPartIndex = getNextUncompletedIndex(newState.parts, newState.history, newState.currentPartIndex);
       
@@ -1259,10 +1278,11 @@ export function useMeetingTimer() {
   const jumpToPart = (targetIndex: number) => {
     if (targetIndex < 0 || targetIndex >= state.parts.length || targetIndex === state.currentPartIndex) return;
 
+    const clickTime = new Date();
     setIsTimerRunning(false);
     setState(prev => {
       const currentPart = prev.parts[prev.currentPartIndex];
-      const newState = { ...prev, history: [...prev.history] };
+      const newState: MeetingState = { ...prev, history: [...prev.history] };
       
       const actualTimeSpent = Math.max(0, targetDurationSeconds - currentTimerSeconds);
       if (actualTimeSpent > 3) {
@@ -1292,6 +1312,7 @@ export function useMeetingTimer() {
           (sum, h) => sum + (h.actualTime - h.plannedTime * 60),
           0
         );
+        newState.endTime = clickTime;
       }
 
       newState.currentPartIndex = targetIndex;
@@ -1307,27 +1328,64 @@ export function useMeetingTimer() {
 
   // RF08: Encerramento explícito e gravação imutável (independente de futuros PDFs excluídos)
   const concludeMeeting = () => {
+    const clickNow = new Date();
+    const wasRunning = isTimerRunning;
     setIsTimerRunning(false);
     if (timerRef.current) clearInterval(timerRef.current);
 
-    const now = new Date();
-    const startTime = state.startTime || new Date(now.getTime() - state.totalElapsedSeconds * 1000);
+    // Horário final contado a partir do clique do temporizador final
+    const endTime = wasRunning ? clickNow : (state.endTime || clickNow);
     const duracaoTotalSegundos = Math.max(0, Math.round(state.totalElapsedSeconds));
+    // Horário inicial contado a partir do clique do temporizador inicial
+    const startTime = state.startTime || new Date(endTime.getTime() - duracaoTotalSegundos * 1000);
+
+    const formatHHMM = (d: Date) =>
+      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    const horarioInicio = formatHHMM(startTime);
+    const horarioTermino = formatHHMM(endTime);
+
     const duracaoTotalMinutos = Math.round(duracaoTotalSegundos / 60);
-    const saldoFinalSegundos = Math.round(state.timeBalance);
-    const saldoFinalMinutos = Math.round(saldoFinalSegundos / 60);
-    const indiceFinalPercentual = Math.min(100, Math.round((duracaoTotalMinutos / TOTAL_PLANNED_MEETING_MINUTES) * 100));
-
-    const day2 = String(now.getDate()).padStart(2, '0');
-    const month2 = String(now.getMonth() + 1).padStart(2, '0');
-    const year2 = String(now.getFullYear()).slice(-2);
-    const dataReuniaoCurta = `${day2}/${month2}/${year2}`;
-
-    const weekApostila = state.importedWeekLabel || settings.importedWeekLabel || `${now.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })} | ${settings.weekType.toUpperCase()}`;
 
     // Garante que todas as partes da reunião fiquem registradas no snapshot imutável da reunião
     const recordedMap = new Map<string, PartRecord>();
     state.history.forEach(h => recordedMap.set(h.id, h));
+
+    // Caso o usuário tenha clicado em Finalizar Reunião com a parte atual em andamento, registra o tempo dela
+    if (!state.isCounselPhase && state.currentPartIndex < state.parts.length && targetDurationSeconds > 0) {
+      const currentPart = state.parts[state.currentPartIndex];
+      const currentElapsed = Math.max(0, Math.round(targetDurationSeconds - currentTimerSeconds));
+      if (currentPart && currentElapsed > 0 && !recordedMap.has(currentPart.id)) {
+        const overTime = currentElapsed - (currentPart.plannedTime * 60);
+        recordedMap.set(currentPart.id, {
+          id: currentPart.id,
+          partNumber: currentPart.partNumber,
+          title: currentPart.title,
+          speaker: currentPart.speaker,
+          assistant: currentPart.assistant,
+          hideSpeaker: currentPart.hideSpeaker,
+          plannedTime: currentPart.plannedTime,
+          actualTime: currentElapsed,
+          status: overTime > 0 ? 'Excedido' : (currentElapsed < (currentPart.plannedTime * 60) / 2 ? 'Terminou antes do tempo' : 'No tempo correto'),
+          hasCounsel: currentPart.hasCounsel,
+          counselRecorded: currentPart.hasCounsel
+        });
+      }
+    }
+
+    const saldoFinalSegundos = Array.from(recordedMap.values()).reduce(
+      (sum, h) => sum + (h.actualTime - h.plannedTime * 60),
+      0
+    );
+    const saldoFinalMinutos = Math.round(saldoFinalSegundos / 60);
+    const indiceFinalPercentual = Math.min(100, Math.round((duracaoTotalMinutos / TOTAL_PLANNED_MEETING_MINUTES) * 100));
+
+    const day2 = String(endTime.getDate()).padStart(2, '0');
+    const month2 = String(endTime.getMonth() + 1).padStart(2, '0');
+    const year2 = String(endTime.getFullYear()).slice(-2);
+    const dataReuniaoCurta = `${day2}/${month2}/${year2}`;
+
+    const weekApostila = state.importedWeekLabel || settings.importedWeekLabel || `${endTime.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })} | ${settings.weekType.toUpperCase()}`;
+
     const completePartes: PartRecord[] = state.parts.map(p => {
       const recorded = recordedMap.get(p.id);
       if (recorded) return recorded;
@@ -1347,11 +1405,13 @@ export function useMeetingTimer() {
     });
 
     const completed: CompletedMeeting = {
-      id: `meeting-${now.getTime()}`,
+      id: `meeting-${clickNow.getTime()}`,
       status: 'encerrada',
-      encerrada_em: now.toISOString(),
+      encerrada_em: endTime.toISOString(),
       iniciada_em: startTime.toISOString(),
-      data_formatada: now.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }),
+      horario_inicio: horarioInicio,
+      horario_termino: horarioTermino,
+      data_formatada: endTime.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }),
       semana_apostila: weekApostila,
       data_reuniao_curta: dataReuniaoCurta,
       congregacao: settings.name,
@@ -1401,6 +1461,8 @@ export function useMeetingTimer() {
     const session: ActiveMeetingSession = {
       status: 'running',
       iniciada_em: state.startTime ? state.startTime.toISOString() : new Date().toISOString(),
+      primeiro_clique_em: state.startTime ? state.startTime.toISOString() : undefined,
+      ultimo_clique_em: state.endTime ? state.endTime.toISOString() : undefined,
       presidente: settings.presidentName,
       tipo_semana: settings.weekType,
       congregacao: settings.name,

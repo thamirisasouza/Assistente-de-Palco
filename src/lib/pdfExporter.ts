@@ -25,6 +25,42 @@ function getShortMeetingDate(dateStr?: string): string {
 }
 
 /**
+ * Formata uma data/ISO string em horário HH:mm
+ */
+function formatClockTime(dateInput?: string | Date): string | null {
+  if (!dateInput) return null;
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (isNaN(d.getTime())) return null;
+  const hours = String(d.getHours()).padStart(2, '0');
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  return `${hours}:${mins}`;
+}
+
+/**
+ * Obtém o horário de início (clique do temporizador inicial) e término (clique do temporizador final) da reunião
+ */
+export function getMeetingStartEndTimes(meeting: CompletedMeeting): { startTime: string; endTime: string } {
+  let start = meeting.horario_inicio || formatClockTime(meeting.iniciada_em);
+  let end = meeting.horario_termino || formatClockTime(meeting.encerrada_em);
+
+  // Caso seja uma reunião anterior em que iniciada_em e encerrada_em tinham o mesmo horário,
+  // calcula o início subtraindo a duração real (ou planejada) a partir do horário de encerramento
+  if (start && end && start === end && meeting.encerrada_em) {
+    const endDate = new Date(meeting.encerrada_em);
+    const durationSec = meeting.duracao_real_segundos || (meeting.duracao_real_minutos ? meeting.duracao_real_minutos * 60 : 105 * 60);
+    if (!isNaN(endDate.getTime()) && durationSec > 0) {
+      const computedStart = new Date(endDate.getTime() - durationSec * 1000);
+      start = formatClockTime(computedStart) || start;
+    }
+  }
+
+  return {
+    startTime: start || '19:30',
+    endTime: end || '21:15'
+  };
+}
+
+/**
  * Limpa títulos para manter o padrão idêntico do PDF modelo
  */
 function cleanPartTitle(rawTitle: string): string {
@@ -227,12 +263,14 @@ export function exportMeetingToPdf(meeting: CompletedMeeting) {
     }
     y += 4.5;
 
-    // Linha 2: # Reunião do dia 13/08/26
+    // Linha 2: # Reunião do dia 13/08/26 + Horário de Início e Término (a partir do clique do temporizador inicial e final)
     const shortDate = targetMeeting.data_reuniao_curta || getShortMeetingDate(targetMeeting.encerrada_em || targetMeeting.iniciada_em);
+    const { startTime, endTime } = getMeetingStartEndTimes(targetMeeting);
+
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
     doc.setTextColor(30, 41, 59); // slate-800
-    doc.text(`# Reunião do dia ${shortDate}`, marginLeft, y);
+    doc.text(`# Reunião do dia ${shortDate}  •  Início: ${startTime} | Término: ${endTime}`, marginLeft, y);
     y += 4.5;
 
     // Mapeamento das partes registradas
