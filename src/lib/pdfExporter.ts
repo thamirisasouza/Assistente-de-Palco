@@ -64,15 +64,19 @@ export function getMeetingStartEndTimes(meeting: CompletedMeeting): { startTime:
  * Limpa títulos para manter o padrão idêntico do PDF modelo
  */
 function cleanPartTitle(rawTitle: string): string {
-  return rawTitle
-    .replace(/^Tesouros:\s*/i, '')
-    .replace(/^Ministério:\s*/i, '')
-    .replace(/^Faça Seu Melhor no Ministério:\s*/i, '')
-    .replace(/^Nossa Vida Cristã:\s*/i, '')
-    .replace(/^Vida Cristã:\s*/i, '')
-    .replace(/^Leitura da Bíblia:\s*/i, 'Leitura da Bíblia')
-    .replace(/^Estudo Bíblico:\s*/i, 'Estudo bíblico de congregação')
+  if (!rawTitle) return '';
+  let cleaned = rawTitle
+    .replace(/^(Tesouros|Ministério|Faça Seu Melhor no Ministério|Nossa Vida Cristã|Vida Cristã):\s*/gi, '')
     .trim();
+
+  // Se o título já começa com o nome da parte (ex: "Leitura da Bíblia: Leitura da Bíblia..."), remove o prefixo duplicado
+  cleaned = cleaned
+    .replace(/^Leitura da Bíblia[:\s\-]+Leitura da Bíblia/gi, 'Leitura da Bíblia')
+    .replace(/^Joias Espirituais[:\s\-]+Joias/gi, 'Joias espirituais')
+    .replace(/^Discurso[:\s\-]+Discurso/gi, 'Discurso')
+    .replace(/^Estudo Bíblico de Congregação[:\s\-]+Estudo/gi, 'Estudo bíblico de congregação');
+
+  return cleaned;
 }
 
 /**
